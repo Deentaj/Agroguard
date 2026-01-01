@@ -14,16 +14,259 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      alerts: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_read: boolean | null
+          message: string | null
+          priority: string | null
+          title: string
+          type: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string | null
+          priority?: string | null
+          title: string
+          type?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string | null
+          priority?: string | null
+          title?: string
+          type?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      device_controls: {
+        Row: {
+          created_at: string | null
+          device_name: string
+          device_type: string
+          id: string
+          last_action: string | null
+          last_action_at: string | null
+          status: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          device_name: string
+          device_type: string
+          id?: string
+          last_action?: string | null
+          last_action_at?: string | null
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          device_name?: string
+          device_type?: string
+          id?: string
+          last_action?: string | null
+          last_action_at?: string | null
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      pest_detections: {
+        Row: {
+          confidence: number | null
+          detected_at: string | null
+          id: string
+          image_url: string | null
+          location: string | null
+          pest_type: string
+          sensor_id: string | null
+          status: string | null
+          user_id: string
+        }
+        Insert: {
+          confidence?: number | null
+          detected_at?: string | null
+          id?: string
+          image_url?: string | null
+          location?: string | null
+          pest_type: string
+          sensor_id?: string | null
+          status?: string | null
+          user_id: string
+        }
+        Update: {
+          confidence?: number | null
+          detected_at?: string | null
+          id?: string
+          image_url?: string | null
+          location?: string | null
+          pest_type?: string
+          sensor_id?: string | null
+          status?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pest_detections_sensor_id_fkey"
+            columns: ["sensor_id"]
+            isOneToOne: false
+            referencedRelation: "sensors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string | null
+          email: string | null
+          farm_name: string | null
+          full_name: string | null
+          id: string
+          location: string | null
+          phone: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string | null
+          farm_name?: string | null
+          full_name?: string | null
+          id: string
+          location?: string | null
+          phone?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string | null
+          farm_name?: string | null
+          full_name?: string | null
+          id?: string
+          location?: string | null
+          phone?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      sensor_readings: {
+        Row: {
+          humidity: number | null
+          id: string
+          light_level: number | null
+          recorded_at: string | null
+          sensor_id: string
+          soil_moisture: number | null
+          temperature: number | null
+          user_id: string
+        }
+        Insert: {
+          humidity?: number | null
+          id?: string
+          light_level?: number | null
+          recorded_at?: string | null
+          sensor_id: string
+          soil_moisture?: number | null
+          temperature?: number | null
+          user_id: string
+        }
+        Update: {
+          humidity?: number | null
+          id?: string
+          light_level?: number | null
+          recorded_at?: string | null
+          sensor_id?: string
+          soil_moisture?: number | null
+          temperature?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sensor_readings_sensor_id_fkey"
+            columns: ["sensor_id"]
+            isOneToOne: false
+            referencedRelation: "sensors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sensors: {
+        Row: {
+          created_at: string | null
+          id: string
+          last_reading_at: string | null
+          location: string | null
+          name: string
+          status: string | null
+          type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          last_reading_at?: string | null
+          location?: string | null
+          name: string
+          status?: string | null
+          type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          last_reading_at?: string | null
+          location?: string | null
+          name?: string
+          status?: string | null
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +393,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
