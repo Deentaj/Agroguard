@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "../supabase.js";
 import {
   Power,
   Droplets,
@@ -28,9 +29,66 @@ interface Device {
   lastAction: string;
 }
 
+const iconMap = {
+  Droplets,
+  Fan,
+  Lightbulb,
+  Thermometer,
+  Bug,
+  Power,
+};
+
 const Controls = () => {
   const { toast } = useToast();
-  const [devices, setDevices] = useState<Device[]>([
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Load devices from Supabase
+  useEffect(() => {
+    loadDevices();
+  }, []);
+
+  const loadDevices = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("devices")
+        .select("*")
+        .eq("user_id", user.id);
+
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        // Load from database
+        const devicesWithIcons = data.map((device: any) => ({
+          ...device,
+          icon: iconMap[device.icon_name as keyof typeof iconMap] || Droplets,
+        }));
+        setDevices(devicesWithIcons);
+      } else {
+        // Initialize default devices if none exist
+        await initializeDefaultDevices(user.id);
+      }
+    } catch (error) {
+      console.error("Error loading devices:", error);
+      toast({
+        title: "Error",
+        description: "Failed to load devices. Using defaults.",
+        variant: "destructive",
+      });
+      // Fallback to local state
+      setDevices(getDefaultDevices());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getDefaultDevices = (): Device[] => [
     { id: 1, name: "Irrigation Pump A", type: "irrigation", icon: Droplets, status: true, zone: "Zone A", lastAction: "Turned on 2 hours ago" },
     { id: 2, name: "Irrigation Pump B", type: "irrigation", icon: Droplets, status: false, zone: "Zone B", lastAction: "Turned off 5 hours ago" },
     { id: 3, name: "Ventilation Fan 1", type: "ventilation", icon: Fan, status: true, zone: "Greenhouse", lastAction: "Running since 8:00 AM" },
@@ -39,19 +97,119 @@ const Controls = () => {
     { id: 6, name: "Heater Unit", type: "climate", icon: Thermometer, status: false, zone: "Greenhouse", lastAction: "Standby mode" },
     { id: 7, name: "Pest Repeller", type: "pest", icon: Bug, status: true, zone: "Zone A", lastAction: "Active - ultrasonic mode" },
     { id: 8, name: "Main Power", type: "power", icon: Power, status: true, zone: "All Zones", lastAction: "System operational" },
-  ]);
+  ];
 
-  const toggleDevice = (id: number) => {
+  const initializeDefaultDevices = async (userId: string) => {
+    const defaultDevices = getDefaultDevices();
+    
+    const devicesToInsert = defaultDevices.map(device => ({
+      user_id: userId,
+      name: device.name,
+      type: device.type,
+      icon_name: device.icon.name,
+      status: device.status,
+      zone: device.zone,
+      last_action: device.lastAction,
+    }));
+
+    const { data, error } = await supabase
+      .from("devices")
+      .insert(devicesToInsert)
+      .select();
+
+    if (error) {
+      console.error("Error initializing devices:", error);
+      setDevices(defaultDevices);
+    } else if (data) {
+      const devicesWithIcons = data.map((device: any) => ({
+        ...device,
+        icon: iconMap[device.icon_name as keyof typeof iconMap] || Droplets,
+      }));
+      setDevices(devicesWithIcons);
+    }
+  };
+
+  const toggleDevice = async (id: number) => {
+    const device = devices.find(d => d.id === id);
+    if (!device) return;
+
+    const newStatus = !device.status;
+    const newLastAction = `${newStatus ? "Turned on" : "Turned off"} at ${new Date().toLocaleTimeString()}`;
+
+    // Optimistic update
     setDevices(prev =>
-      prev.map(device =>
-        device.id === id ? { ...device, status: !device.status } : device
+      prev.map(d =>
+        d.id === id ? { ...d, status: newStatus, lastAction: newLastAction } : d
       )
     );
-    const device = devices.find(d => d.id === id);
-    toast({
-      title: device?.status ? "Device Turned Off" : "Device Turned On",
-      description: `${device?.name} has been ${device?.status ? "deactivated" : "activated"}.`,
-    });
+
+    try {
+      const { error } = await supabase
+        .from("devices")
+        .update({
+          status: newStatus,
+          last_action: newLastAction,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id);
+
+      if (error) throw error;
+
+      toast({
+        title: newStatus ? "Device Turned On" : "Device Turned Off",
+        description: `${device.name} has been ${newStatus ? "activated" : "deactivated"}.`,
+      });
+    } catch (error) {
+      console.error("Error updating device:", error);
+      // Revert on error
+      setDevices(prev =>
+        prev.map(d =>
+          d.id === id ? { ...d, status: !newStatus } : d
+        )
+      );
+      toast({
+        title: "Error",
+        description: "Failed to update device status.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const bulkAction = async (type: string, newStatus: boolean, message: string) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const timestamp = new Date().toLocaleTimeString();
+      const lastAction = `${message} at ${timestamp}`;
+
+      const { error } = await supabase
+        .from("devices")
+        .update({
+          status: newStatus,
+          last_action: lastAction,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", user.id)
+        .eq("type", type);
+
+      if (error) throw error;
+
+      // Reload devices to reflect changes
+      await loadDevices();
+
+      toast({
+        title: message,
+        description: `All ${type} devices ${newStatus ? "activated" : "deactivated"}.`,
+      });
+    } catch (error) {
+      console.error("Bulk action error:", error);
+      toast({
+        title: "Error",
+        description: "Failed to perform bulk action.",
+        variant: "destructive",
+      });
+    }
   };
 
   const getTypeColor = (type: string) => {
@@ -73,6 +231,19 @@ const Controls = () => {
     }
   };
 
+  const activeCount = devices.filter(d => d.status).length;
+  const inactiveCount = devices.filter(d => !d.status).length;
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center h-96">
+          <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        </div>
+      </DashboardLayout>
+    );
+  }
+
   return (
     <DashboardLayout>
       <div className="space-y-8 animate-fade-in">
@@ -84,7 +255,7 @@ const Controls = () => {
               Manage and control all your IoT devices
             </p>
           </div>
-          <Button variant="outline">
+          <Button variant="outline" onClick={loadDevices}>
             <RefreshCw className="w-4 h-4 mr-2" />
             Refresh Status
           </Button>
@@ -105,15 +276,15 @@ const Controls = () => {
               </div>
               <div className="flex items-center gap-6">
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-success">6</p>
+                  <p className="text-2xl font-bold text-success">{activeCount}</p>
                   <p className="text-xs text-muted-foreground">Active</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-muted-foreground">2</p>
+                  <p className="text-2xl font-bold text-muted-foreground">{inactiveCount}</p>
                   <p className="text-xs text-muted-foreground">Inactive</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-2xl font-bold text-foreground">8</p>
+                  <p className="text-2xl font-bold text-foreground">{devices.length}</p>
                   <p className="text-xs text-muted-foreground">Total</p>
                 </div>
               </div>
@@ -160,7 +331,7 @@ const Controls = () => {
                 <CardDescription>{device.zone}</CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="text-xs text-muted-foreground mb-4">{device.lastAction}</p>
+                <p className="text-xs text-muted-foreground mb-4">{device.lastAction || device.last_action}</p>
                 <div className="flex items-center justify-between">
                   <Button variant="ghost" size="sm" className="text-muted-foreground">
                     <Settings2 className="w-4 h-4 mr-1" />
@@ -189,36 +360,28 @@ const Controls = () => {
             <div className="flex flex-wrap gap-3">
               <Button
                 variant="outline"
-                onClick={() =>
-                  toast({ title: "Irrigation Started", description: "All irrigation pumps activated." })
-                }
+                onClick={() => bulkAction("irrigation", true, "Irrigation Started")}
               >
                 <Droplets className="w-4 h-4 mr-2" />
                 Start All Irrigation
               </Button>
               <Button
                 variant="outline"
-                onClick={() =>
-                  toast({ title: "Irrigation Stopped", description: "All irrigation pumps deactivated." })
-                }
+                onClick={() => bulkAction("irrigation", false, "Irrigation Stopped")}
               >
                 <Droplets className="w-4 h-4 mr-2" />
                 Stop All Irrigation
               </Button>
               <Button
                 variant="outline"
-                onClick={() =>
-                  toast({ title: "Ventilation Activated", description: "All fans running at full speed." })
-                }
+                onClick={() => bulkAction("ventilation", true, "Ventilation Activated")}
               >
                 <Fan className="w-4 h-4 mr-2" />
                 Activate Ventilation
               </Button>
               <Button
                 variant="outline"
-                onClick={() =>
-                  toast({ title: "Night Mode", description: "All grow lights dimmed for night cycle." })
-                }
+                onClick={() => bulkAction("lighting", false, "Night Mode")}
               >
                 <Lightbulb className="w-4 h-4 mr-2" />
                 Night Mode

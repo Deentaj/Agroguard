@@ -4,15 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, Eye, EyeOff, Leaf, ArrowRight, Check } from "lucide-react";
+import { Shield, Eye, EyeOff, Leaf, ArrowRight, Check, User, Mail, Phone, Home } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "../supabase.js";
 import authBg from "@/assets/auth-bg.jpg";
 
 const Signup = () => {
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
+    phoneNumber: "",
+    farmName: "",
     password: "",
     confirmPassword: "",
   });
@@ -55,9 +58,49 @@ const Signup = () => {
 
     setIsLoading(true);
     
-    const { error } = await signUp(formData.email, formData.password, formData.fullName);
-    
-    if (error) {
+    try {
+      // Sign up the user
+      const { data: authData, error: signUpError } = await signUp(
+        formData.email, 
+        formData.password, 
+        formData.fullName
+      );
+      
+      if (signUpError) {
+        throw signUpError;
+      }
+
+      // Get the user ID from the auth response
+      const userId = authData?.user?.id;
+
+      if (userId) {
+        // Save additional profile information to the profiles table
+        const { error: profileError } = await supabase
+          .from("profiles")
+          .upsert({
+            id: userId,
+            full_name: formData.fullName,
+            email: formData.email,
+            phone: formData.phoneNumber,
+            location: formData.farmName,
+          });
+
+        if (profileError) {
+          console.error("Error saving profile:", profileError);
+          toast({
+            title: "Profile incomplete",
+            description: "Account created but some details weren't saved. You can update them in your profile.",
+            variant: "destructive",
+          });
+        }
+      }
+
+      toast({
+        title: "Account created!",
+        description: "Welcome to AgroGuard. Redirecting...",
+      });
+      
+    } catch (error: any) {
       const errorMessage = error.message.includes("already registered")
         ? "This email is already registered. Please sign in instead."
         : error.message;
@@ -67,14 +110,9 @@ const Signup = () => {
         description: errorMessage,
         variant: "destructive",
       });
+    } finally {
       setIsLoading(false);
-      return;
     }
-    
-    toast({
-      title: "Account created!",
-      description: "Welcome to AgroGuard. Redirecting...",
-    });
   };
 
   const features = [
@@ -149,28 +187,70 @@ const Signup = () => {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="fullName">Full Name</Label>
-                  <Input
-                    id="fullName"
-                    name="fullName"
-                    type="text"
-                    placeholder="John Farmer"
-                    value={formData.fullName}
-                    onChange={handleChange}
-                    required
-                  />
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      placeholder="John Farmer"
+                      value={formData.fullName}
+                      onChange={handleChange}
+                      className="pl-10"
+                      required
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    placeholder="farmer@example.com"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                  />
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="email"
+                      name="email"
+                      type="email"
+                      placeholder="farmer@example.com"
+                      value={formData.email}
+                      onChange={handleChange}
+                      className="pl-10"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="phoneNumber">Phone Number</Label>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="phoneNumber"
+                      name="phoneNumber"
+                      type="tel"
+                      placeholder="+234 123 456 7890"
+                      value={formData.phoneNumber}
+                      onChange={handleChange}
+                      className="pl-10"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="farmName">Farm Name/Location</Label>
+                  <div className="relative">
+                    <Home className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input
+                      id="farmName"
+                      name="farmName"
+                      type="text"
+                      placeholder="Green Valley Farm"
+                      value={formData.farmName}
+                      onChange={handleChange}
+                      className="pl-10"
+                      required
+                    />
+                  </div>
                 </div>
                 
                 <div className="space-y-2">

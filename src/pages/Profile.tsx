@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "../supabase.js";
 import {
   User,
   Mail,
@@ -21,11 +22,11 @@ import {
 const Profile = () => {
   const { toast } = useToast();
   const [profile, setProfile] = useState({
-    fullName: "John Farmer",
-    email: "john.farmer@example.com",
-    phone: "+1 (555) 123-4567",
-    location: "Central Valley Farm",
-    farmSize: "150 acres",
+    fullName: "",
+    email: "",
+    phone: "",
+    location: "",
+    farmSize: "",
   });
 
   const [notifications, setNotifications] = useState({
@@ -37,21 +38,98 @@ const Profile = () => {
     systemUpdates: false,
   });
 
+  const [loading, setLoading] = useState(true);
+
+  // Load user profile and notifications from Supabase
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        toast({ title: "Error", description: "Unable to get user." });
+        setLoading(false);
+        return;
+      }
+
+      const userId = user.id;
+
+      // Fetch profile info
+      const { data: profileData, error: profileError } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+
+      if (profileError) {
+        console.error("Profile fetch error:", profileError);
+      } else if (profileData) {
+        setProfile({
+          fullName: profileData.full_name || "",
+          email: profileData.email || "",
+          phone: profileData.phone || "",
+          location: profileData.location || "",
+          farmSize: profileData.farm_size || "",
+        });
+
+        // Optional: load notification preferences if stored in profileData
+        setNotifications({
+          emailAlerts: profileData.email_alerts ?? true,
+          smsAlerts: profileData.sms_alerts ?? false,
+          pestDetection: profileData.pest_detection_alerts ?? true,
+          temperatureAlerts: profileData.temperature_alerts ?? true,
+          humidityAlerts: profileData.humidity_alerts ?? true,
+          systemUpdates: profileData.system_updates ?? false,
+        });
+      }
+
+      setLoading(false);
+    };
+
+    fetchProfile();
+  }, []);
+
   const handleProfileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setProfile(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const handleSave = () => {
-    toast({
-      title: "Settings Saved",
-      description: "Your profile has been updated successfully.",
+  const handleSave = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const userId = user.id;
+
+    const { error } = await supabase.from("profiles").upsert({
+      id: userId,
+      full_name: profile.fullName,
+      email: profile.email,
+      phone: profile.phone,
+      location: profile.location,
+      farm_size: profile.farmSize,
+      email_alerts: notifications.emailAlerts,
+      sms_alerts: notifications.smsAlerts,
+      pest_detection_alerts: notifications.pestDetection,
+      temperature_alerts: notifications.temperatureAlerts,
+      humidity_alerts: notifications.humidityAlerts,
+      system_updates: notifications.systemUpdates,
     });
+
+    if (error) {
+      toast({ title: "Error", description: "Could not save profile.", variant: "destructive" });
+    } else {
+      toast({ title: "Saved", description: "Profile updated successfully!" });
+    }
   };
+
+  if (loading) return <div>Loading...</div>;
 
   return (
     <DashboardLayout>
       <div className="space-y-8 animate-fade-in max-w-4xl">
-        {/* Header */}
         <div>
           <h1 className="text-3xl font-bold text-foreground">Profile & Settings</h1>
           <p className="text-muted-foreground mt-1">
@@ -75,6 +153,7 @@ const Profile = () => {
             </TabsTrigger>
           </TabsList>
 
+          {/* Profile Info */}
           <TabsContent value="profile">
             <Card>
               <CardHeader>
@@ -86,7 +165,9 @@ const Profile = () => {
                 <div className="flex items-center gap-6">
                   <div className="relative">
                     <div className="w-24 h-24 rounded-2xl gradient-primary flex items-center justify-center text-3xl font-bold text-primary-foreground">
-                      JF
+                      {profile.fullName
+                        ? profile.fullName.split(" ").map(n => n[0]).join("")
+                        : "NF"}
                     </div>
                     <button className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-background border-2 border-border flex items-center justify-center hover:bg-muted transition-colors">
                       <Camera className="w-4 h-4 text-muted-foreground" />
@@ -176,6 +257,7 @@ const Profile = () => {
             </Card>
           </TabsContent>
 
+          {/* Notifications */}
           <TabsContent value="notifications">
             <Card>
               <CardHeader>
@@ -198,7 +280,7 @@ const Profile = () => {
                       </div>
                       <Switch
                         checked={notifications.emailAlerts}
-                        onCheckedChange={(checked) =>
+                        onCheckedChange={checked =>
                           setNotifications(prev => ({ ...prev, emailAlerts: checked }))
                         }
                       />
@@ -216,7 +298,7 @@ const Profile = () => {
                       </div>
                       <Switch
                         checked={notifications.smsAlerts}
-                        onCheckedChange={(checked) =>
+                        onCheckedChange={checked =>
                           setNotifications(prev => ({ ...prev, smsAlerts: checked }))
                         }
                       />
@@ -232,7 +314,7 @@ const Profile = () => {
                       { key: "temperatureAlerts", label: "Temperature Alerts", desc: "Alerts for temperature changes" },
                       { key: "humidityAlerts", label: "Humidity Alerts", desc: "Alerts for humidity levels" },
                       { key: "systemUpdates", label: "System Updates", desc: "Updates about system maintenance" },
-                    ].map((item) => (
+                    ].map(item => (
                       <div
                         key={item.key}
                         className="flex items-center justify-between p-4 rounded-xl bg-muted/50"
@@ -243,7 +325,7 @@ const Profile = () => {
                         </div>
                         <Switch
                           checked={notifications[item.key as keyof typeof notifications]}
-                          onCheckedChange={(checked) =>
+                          onCheckedChange={checked =>
                             setNotifications(prev => ({ ...prev, [item.key]: checked }))
                           }
                         />
@@ -260,6 +342,7 @@ const Profile = () => {
             </Card>
           </TabsContent>
 
+          {/* Security */}
           <TabsContent value="security">
             <Card>
               <CardHeader>
